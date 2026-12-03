@@ -1,0 +1,437 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>游戏类型变迁 · 堆叠柱状图</title>
+  <script src="./lib/echarts.min.js"></script>
+  <style>
+    :root {
+      --bg: #f5f6fa;
+      --card-bg: #ffffff;
+      --text: #1a1a2e;
+      --text-sub: #6b7280;
+      --border: #e5e7eb;
+      --accent: #4E79A7;
+      --accent-soft: #eef2ff;
+      --accent-text: #3730a3;
+      --shadow: 0 1px 3px rgba(0,0,0,.06), 0 8px 24px rgba(0,0,0,.04);
+      --radius: 12px;
+    }
+    [data-theme="dark"] {
+      --bg: #0e1018;
+      --card-bg: #161a26;
+      --text: #e8eaf0;
+      --text-sub: #9aa3b2;
+      --border: #2a2f42;
+      --accent: #6D9BC8;
+      --accent-soft: #1e2638;
+      --accent-text: #a5b4fc;
+      --shadow: 0 1px 3px rgba(0,0,0,.3), 0 8px 24px rgba(0,0,0,.2);
+    }
+    * { box-sizing: border-box; }
+    html, body { height: 100%; }
+    body {
+      font-family: system-ui, -apple-system, "Segoe UI", "Microsoft YaHei", sans-serif;
+      margin: 0;
+      padding: 24px;
+      background: var(--bg);
+      color: var(--text);
+      transition: background .3s, color .3s;
+    }
+
+    header {
+      max-width: 1320px;
+      margin: 0 auto 20px;
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-end;
+      flex-wrap: wrap;
+      gap: 16px;
+    }
+    h1 { font-size: 1.35rem; margin: 0 0 4px; letter-spacing: -.01em; }
+    .sub { color: var(--text-sub); font-size: .85rem; line-height: 1.6; margin: 0; }
+
+    .toolbar { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+
+    .segmented {
+      display: inline-flex;
+      background: var(--card-bg);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 3px;
+      box-shadow: var(--shadow);
+    }
+    .segmented button {
+      border: 0;
+      background: transparent;
+      color: var(--text-sub);
+      font-size: .8rem;
+      padding: 6px 12px;
+      border-radius: 7px;
+      cursor: pointer;
+      transition: all .2s;
+      font-family: inherit;
+    }
+    .segmented button.active {
+      background: var(--accent);
+      color: #fff;
+      box-shadow: 0 2px 6px rgba(78,121,167,.35);
+    }
+    .icon-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      border: 1px solid var(--border);
+      background: var(--card-bg);
+      color: var(--text);
+      padding: 7px 12px;
+      border-radius: 10px;
+      font-size: .8rem;
+      cursor: pointer;
+      box-shadow: var(--shadow);
+      transition: all .2s;
+      font-family: inherit;
+    }
+    .icon-btn:hover { border-color: var(--accent); color: var(--accent); }
+
+    .layout {
+      display: grid;
+      grid-template-columns: minmax(0, 1.75fr) minmax(300px, 1fr);
+      gap: 18px;
+      max-width: 1320px;
+      margin: 0 auto;
+    }
+    @media (max-width: 900px) { .layout { grid-template-columns: 1fr; } }
+
+    .card {
+      background: var(--card-bg);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow);
+      padding: 16px;
+      transition: background .3s;
+    }
+    #chart { width: 100%; height: 500px; }
+
+    /* 骨架屏 */
+    .skeleton {
+      height: 500px;
+      border-radius: var(--radius);
+      background: linear-gradient(90deg, var(--border) 25%, transparent 37%, var(--border) 63%);
+      background-size: 400% 100%;
+      animation: shimmer 1.4s ease infinite;
+    }
+    @keyframes shimmer {
+      0% { background-position: 100% 50%; }
+      100% { background-position: 0 50%; }
+    }
+
+    /* 右侧面板 */
+    #panel h3 {
+      font-size: .95rem;
+      margin: 0 0 12px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    #panel h3 .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); }
+    #panel .empty { color: var(--text-sub); font-size: .85rem; line-height: 1.7; }
+
+    .insight-card {
+      background: var(--accent-soft);
+      color: var(--accent-text);
+      padding: 12px 14px;
+      border-radius: 10px;
+      font-size: .83rem;
+      line-height: 1.7;
+      margin-bottom: 12px;
+      border: 1px solid transparent;
+    }
+    .insight-card .label {
+      display: block;
+      font-size: .7rem;
+      font-weight: 600;
+      letter-spacing: .05em;
+      text-transform: uppercase;
+      opacity: .75;
+      margin-bottom: 4px;
+    }
+    .insight-card strong { font-weight: 700; }
+
+    table { width: 100%; border-collapse: collapse; font-size: .82rem; }
+    th, td { text-align: left; padding: 8px; border-bottom: 1px solid var(--border); }
+    th { color: var(--text-sub); font-weight: 600; font-size: .75rem; }
+    td.num { text-align: right; font-variant-numeric: tabular-nums; }
+
+    .bar-cell { position: relative; min-width: 90px; }
+    .bar-track {
+      position: absolute; left: 8px; right: 8px; bottom: 4px;
+      height: 3px; background: var(--border); border-radius: 2px; overflow: hidden;
+    }
+    .bar-fill {
+      height: 100%; background: var(--accent);
+      border-radius: 2px; transition: width .5s ease;
+    }
+
+    .error {
+      color: #b91c1c;
+      background: rgba(185,28,28,.08);
+      padding: 12px 14px;
+      border-radius: 10px;
+      font-size: .85rem;
+      line-height: 1.6;
+    }
+    .hidden { display: none !important; }
+  </style>
+</head>
+<body>
+
+<header>
+  <div>
+    <h1>游戏类型变迁（1980s—2020s）</h1>
+    <p class="sub">柱高 = 该十年全球总销量 · 色块 = 类型构成 · 点击柱子查看明细与洞察</p>
+  </div>
+
+  <div class="toolbar">
+    <div class="segmented" id="modeSwitch">
+      <button data-mode="stacked" class="active">堆叠</button>
+      <button data-mode="percent">百分比</button>
+      <button data-mode="grouped">分组</button>
+    </div>
+    <button class="icon-btn" id="themeBtn" title="切换主题">🌙 暗色</button>
+    <button class="icon-btn" id="exportBtn" title="导出 PNG">⬇ 导出</button>
+  </div>
+</header>
+
+<div class="layout">
+  <div class="card">
+    <div id="skeleton" class="skeleton"></div>
+    <div id="chart" class="hidden"></div>
+  </div>
+
+  <div class="card" id="panel">
+    <h3><span class="dot"></span>明细与洞察</h3>
+    <p class="empty" id="emptyHint">点击左侧柱子，查看该十年的类型明细和自动洞察。</p>
+
+    <div id="content" class="hidden">
+      <div class="insight-card">
+        <span class="label">洞察 · 冠军类型</span>
+        <div id="insightTop"></div>
+      </div>
+      <div class="insight-card">
+        <span class="label">洞察 · 增长最快</span>
+        <div id="insightGrowth"></div>
+      </div>
+      <table>
+        <thead>
+          <tr>
+            <th>类型</th>
+            <th class="num">销量（百万份）</th>
+            <th class="num">占比</th>
+            <th>份额</th>
+          </tr>
+        </thead>
+        <tbody id="detailBody"></tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<script type="module">
+import { createStackedBarChart } from './src/StackedBarChart.js';
+
+/* ---------- CSV 解析（引号安全）---------- */
+function parseCSV(text) {
+  text = text.replace(/^\uFEFF/, '');
+  const rows = [];
+  let row = [], field = '', inQuotes = false;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (inQuotes) {
+      if (ch === '"') {
+        if (text[i + 1] === '"') { field += '"'; i++; }
+        else inQuotes = false;
+      } else field += ch;
+    } else {
+      if (ch === '"') inQuotes = true;
+      else if (ch === ',') { row.push(field); field = ''; }
+      else if (ch === '\n') { row.push(field); rows.push(row); row = []; field = ''; }
+      else if (ch !== '\r') field += ch;
+    }
+  }
+  if (field !== '' || row.length) { row.push(field); rows.push(row); }
+  return rows;
+}
+
+function extractRecords(rows) {
+  if (!rows.length) return { records: [] };
+  const header = rows[0].map(h => h.trim().replace(/^\uFEFF/, ''));
+  const iY = header.indexOf('Year');
+  const iG = header.indexOf('Genre');
+  const iS = header.indexOf('Global_Sales');
+  if (iY === -1 || iG === -1 || iS === -1) {
+    throw new Error('CSV 缺少必要字段 Year / Genre / Global_Sales。实际表头：' + header.join(', '));
+  }
+  const records = [];
+  for (let r = 1; r < rows.length; r++) {
+    const c = rows[r];
+    if (!c || c.length <= Math.max(iY, iG, iS)) continue;
+    const year = Number(c[iY]);
+    const genre = (c[iG] || '').trim();
+    const sales = Number(c[iS]);
+    if (!Number.isFinite(year) || !Number.isFinite(sales) || !genre) continue;
+    records.push({ year, genre, sales });
+  }
+  return { records };
+}
+
+function aggregateByDecade(records) {
+  const decadeMap = new Map();
+  for (const r of records) {
+    const decade = Math.floor(r.year / 10) * 10 + 's';
+    if (!decadeMap.has(decade)) decadeMap.set(decade, new Map());
+    const gm = decadeMap.get(decade);
+    gm.set(r.genre, (gm.get(r.genre) || 0) + r.sales);
+  }
+  const decades = [...decadeMap.keys()].sort((a, b) => parseInt(a) - parseInt(b));
+  const data = [];
+  for (const decade of decades) {
+    for (const [genre, value] of decadeMap.get(decade)) {
+      data.push({ category: decade, subCategory: genre, value: Number(value.toFixed(2)) });
+    }
+  }
+  return { data, decades, decadeMap };
+}
+
+/* ---------- 洞察生成 ---------- */
+function buildInsights(decade, detail, decades, decadeMap) {
+  const total = detail.reduce((s, d) => s + d.value, 0);
+  const top = detail[0];
+  const share = total > 0 ? ((top.value / total) * 100).toFixed(1) : '0.0';
+
+  const topHtml = `在 <strong>${decade}</strong>，<strong>${top.subCategory}</strong> 是销量最高的类型，占该十年总销量的 <strong>${share}%</strong>。`;
+
+  let growthHtml = '这是数据集中的第一个十年，暂无更早的十年可比较。';
+  const idx = decades.indexOf(decade);
+  if (idx > 0) {
+    const prev = decades[idx - 1];
+    const prevMap = decadeMap.get(prev);
+    let best = null;
+    for (const d of detail) {
+      const p = prevMap.get(d.subCategory);
+      if (!p || p <= 0) continue;
+      const g = (d.value - p) / p;
+      if (!best || g > best.g) best = { name: d.subCategory, g, prev: p, curr: d.value };
+    }
+    if (best && best.g > 0) {
+      growthHtml = `相比 <strong>${prev}</strong>，<strong>${best.name}</strong> 增长最快，销量从 <strong>${best.prev.toFixed(1)}</strong> 升至 <strong>${best.curr.toFixed(1)}</strong> 百万份（<strong>+${(best.g * 100).toFixed(0)}%</strong>）。`;
+    } else {
+      growthHtml = `相比 <strong>${prev}</strong>，各类型销量均未出现正增长。`;
+    }
+  }
+  return { topHtml, growthHtml };
+}
+
+/* ---------- DOM ---------- */
+const chartDom = document.getElementById('chart');
+const skeleton = document.getElementById('skeleton');
+const emptyHint = document.getElementById('emptyHint');
+const content = document.getElementById('content');
+const insightTop = document.getElementById('insightTop');
+const insightGrowth = document.getElementById('insightGrowth');
+const detailBody = document.getElementById('detailBody');
+const themeBtn = document.getElementById('themeBtn');
+const exportBtn = document.getElementById('exportBtn');
+const modeSwitch = document.getElementById('modeSwitch');
+
+let chartApi = null;
+let cached = { decades: [], decadeMap: new Map() };
+
+function applyTheme(t) {
+  document.documentElement.setAttribute('data-theme', t);
+  themeBtn.textContent = t === 'dark' ? '☀ 亮色' : '🌙 暗色';
+  chartApi?.setTheme(t);
+}
+
+/* ---------- 主流程 ---------- */
+(async function main() {
+  try {
+    const res = await fetch('./data/vgsales.csv');
+    if (!res.ok) throw new Error(`CSV 加载失败：HTTP ${res.status}`);
+    const text = await res.text();
+    const rows = parseCSV(text);
+    const { records } = extractRecords(rows);
+    if (!records.length) throw new Error('CSV 中没有可用数据行。');
+
+    const { data, decades, decadeMap } = aggregateByDecade(records);
+    cached = { decades, decadeMap };
+
+    skeleton.classList.add('hidden');
+    chartDom.classList.remove('hidden');
+
+    chartApi = createStackedBarChart(chartDom, {
+      data,
+      yAxisName: '全球销量（百万份）',
+      theme: document.documentElement.getAttribute('data-theme') || 'light',
+      onBarClick: ({ category, detail }) => {
+        emptyHint.classList.add('hidden');
+        content.classList.remove('hidden');
+
+        const { topHtml, growthHtml } = buildInsights(category, detail, cached.decades, cached.decadeMap);
+        insightTop.innerHTML = topHtml;
+        insightGrowth.innerHTML = growthHtml;
+
+        const total = detail.reduce((s, d) => s + d.value, 0);
+        const max = detail[0]?.value || 1;
+        detailBody.innerHTML = detail.map(d => {
+          const pct = total > 0 ? (d.value / total) * 100 : 0;
+          const barW = (d.value / max) * 100;
+          return `<tr>
+            <td>${d.subCategory}</td>
+            <td class="num">${d.value.toFixed(2)}</td>
+            <td class="num">${pct.toFixed(1)}%</td>
+            <td class="bar-cell">
+              <div class="bar-track"><div class="bar-fill" style="width:${barW}%"></div></div>
+            </td>
+          </tr>`;
+        }).join('');
+      }
+    });
+  } catch (err) {
+    console.error(err);
+    skeleton.classList.add('hidden');
+    chartDom.classList.remove('hidden');
+    chartDom.innerHTML = `<div class="error">加载失败：${err.message}</div>`;
+  }
+})();
+
+/* ---------- 工具栏事件 ---------- */
+modeSwitch.addEventListener('click', e => {
+  const btn = e.target.closest('button[data-mode]');
+  if (!btn) return;
+  [...modeSwitch.children].forEach(b => b.classList.toggle('active', b === btn));
+  chartApi?.setMode(btn.dataset.mode);
+});
+
+themeBtn.addEventListener('click', () => {
+  const cur = document.documentElement.getAttribute('data-theme') || 'light';
+  applyTheme(cur === 'dark' ? 'light' : 'dark');
+});
+
+exportBtn.addEventListener('click', () => {
+  if (!chartApi) return;
+  const url = chartApi.getDataURL();
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `game-genre-${chartApi.getMode()}-${Date.now()}.png`;
+  a.click();
+});
+
+/* 初始主题：跟随系统 */
+(function initTheme() {
+  const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+  applyTheme(prefersDark ? 'dark' : 'light');
+})();
+</script>
+</body>
+</html>
